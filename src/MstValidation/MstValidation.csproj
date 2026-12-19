@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- netstandard2.1 so that Unity (2022.3 or later) can use it too -->
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>MstValidation</RootNamespace>
+
+    <!-- NuGet package -->
+    <PackageId>MstValidation</PackageId>
+    <Version>0.5.0</Version>
+    <Description>Reusable validation rules for MasterMemory's IValidator&lt;T&gt;, made for mobile game master data: references, periods, sequences, gacha weights, TextMeshPro rich text, and more. Referenced tables are indexed once per validation, not scanned per row. Error messages in English or Japanese.</Description>
+    <PackageTags>MasterMemory;validation;validator;master-data;gamedev;unity;textmeshpro</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1573</NoWarn>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../../artifacts</PackageOutputPath>
+
+    <Authors>ryuchan00</Authors>
+    <Copyright>Copyright (c) 2026 ryuchan00</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/ryuchan00/MstValidation</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ryuchan00/MstValidation</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      This library has no table definitions, so MasterMemory's source generator is not run here.
+      Users reference MasterMemory directly, and the generator runs in their project.
+    -->
+    <PackageReference Include="MasterMemory" Version="4.0.0" ExcludeAssets="analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

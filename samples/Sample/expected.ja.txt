@@ -1,0 +1,16 @@
+Sample.MstCharacter - Rarity が Rarity に未定義 (値: 9), PK(Id) = 2
+Sample.MstCharacter - Name=Hero が重複, PK(Id) = 3
+Sample.MstCharacter - Name にリッチテキストのタグ <b> が入っている, PK(Id) = 4
+Sample.MstCharacterLevel - CharacterId=1 の Level が 1 からの連番になっていない (抜け: 3), PK(Id) = 1
+Sample.MstCharacterLevel - CharacterId=1 の RequiredExp が Level の順に増えていない (Level=2: 100 → Level=4: 80), PK(Id) = 3
+Sample.MstCharacterLevel - CharacterId=2 の Level=1 の RequiredExp が 0 ではない (値: 10), PK(Id) = 4
+Sample.MstCharacterLevel - Hp は 1..99999 (値: 0), PK(Id) = 4
+Sample.MstEvent - 終了 2099/12/31 00:00:00 は無期限の表し方になっていない (無期限は null か 9999/12/31 23:59:59), PK(Id) = 3
+Sample.MstEvent - BannerUrl が URL (http/https) ではない (値: 'cdn.example.com/e3.png'), PK(Id) = 3
+Sample.MstGacha - 期間 2026/12/11 00:00..2026/12/21 00:00 が MstEvent(1) の期間 2026/12/01 00:00..2026/12/15 00:00 に収まっていない, PK(Id) = 3
+Sample.MstGacha - SlotId=1 の中で期間 2026/12/11 00:00..2026/12/21 00:00 が 期間 2026/12/08 00:00..2026/12/15 00:00 と重なる, PK(Id) = 3
+Sample.MstGacha - Description のタグが不正: 閉じていないタグ <b>, PK(Id) = 3
+Sample.MstGacha - EventId=9 の参照先 MstEvent が存在しない, PK(Id) = 5
+Sample.MstGachaLot - GachaId=2 の Weight の合計が 10000 ではない (合計: 9000), PK(Id) = 3
+Sample.MstGachaLot - (GachaId, CharacterId)=(2, 1) が重複, PK(Id) = 4
+Sample.MstGachaLot - CharacterId=99 の参照先 MstCharacter が存在しない, PK(Id) = 5
