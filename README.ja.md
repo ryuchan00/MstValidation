@@ -6,8 +6,11 @@
 依存は MasterMemory だけ。テーブルごとに手で書いている `v.Validate(...)` を、拡張メソッド 1 行に置き換える。
 
 ```csharp
+// 起動時に 1 回：期間の列を登録する（テーブルの型は変えない）
+PeriodColumns.Register<MstGacha>(x => x.StartAt, x => x.EndAt);
+
 [MemoryTable("mst_gacha"), MessagePackObject(true)]
-public record MstGacha : IValidatable<MstGacha>, IHasPeriod
+public record MstGacha : IValidatable<MstGacha>
 {
     [PrimaryKey] public int Id { get; set; }
     public int EventId { get; set; }
@@ -15,8 +18,6 @@ public record MstGacha : IValidatable<MstGacha>, IHasPeriod
     public string Description { get; set; } = "";
     public DateTime StartAt { get; set; }
     public DateTime EndAt { get; set; }
-
-    TimeRange IHasPeriod.Period => new(StartAt, EndAt);   // 期間の定義はここだけ
 
     void IValidatable<MstGacha>.Validate(IValidator<MstGacha> v)
     {
@@ -48,7 +49,8 @@ MstCharacterLevel - CharacterId=1 の Level が 1 からの連番になってい
   大きなテーブルでは、MasterMemory 標準の `Exists` よりはるかに速い（[速度](#速度) を参照）。
 - **テーブル全体のルールを何個並べてもよい**：`CallOnce()` を使わないので 2 つ目以降が黙ってスキップされることがなく、エラーは問題のある行に付く。
 - **列名はラムダ式から取る**：`v.MinMax(x => x.Hp, 1, 99999)` は `Hp は 1..99999 (値: 0)` と報告する。
-- **エラーメッセージは英語と日本語。**
+- **エラーメッセージを規約に合わせられる**：英語と日本語を内蔵。どのメッセージもテンプレートか関数で差し替えられる。
+- **MasterMemory 3.x と 4.x に対応。**
 
 ## インストール
 
@@ -60,7 +62,7 @@ dotnet add package MstValidation
 
 ### 動作環境
 
-- MasterMemory 4.0.0
+- MasterMemory 3.0.1 以降（3.x と 4.x。3.0.1、3.0.4、4.0.0 でテスト済み）。3.0.0 は nuget.org から復元できない。
 - netstandard2.1（.NET 6 以降、Unity 2022.3 以降）
 - 列名は C# 10 の `CallerArgumentExpression` でラムダ式から取る。
   Unity（C# 9）でコンパイルされる場所で使うときは、`name:` で列名を渡す（渡さないと「(name 未指定)」になる）。
@@ -101,7 +103,23 @@ dotnet add package MstValidation
 | `Reference(x => x.FkId, (TRef r) => r.Id, optional:)` | 参照先が存在する。`optional: true` なら 0・null・空文字は「参照なし」 |
 | `GetReferenceIndex((TRef r) => r.Id)` | 参照先の「キー → 行」の索引。独自ルールを書くとき用 |
 
-### 期間（テーブルに `IHasPeriod` を実装する）
+### 期間
+
+期間のルールには、テーブルの開始と終了がどの列かを 1 回だけ教える。方法は 2 つ。
+
+- **`PeriodColumns.Register`（テーブルを変えない）**：ツールが生成するテーブル向け。
+  ```csharp
+  // 起動時、検証の前に 1 回
+  PeriodColumns.Register<MstEvent>(x => x.StartTime, x => x.EndTime);   // EndTime は DateTime か DateTime?（null は無期限）
+  ```
+- **テーブルに `IHasPeriod` を明示的に実装する**：
+  ```csharp
+  TimeRange IHasPeriod.Period => new(StartAt, EndAt);
+  ```
+  明示的なインターフェイス実装は public ではないので、MessagePack はシリアライズしない。
+  `[MessagePackObject(true)]` でも `[MessagePackObject]` + `[Key]` でも同じ（テストで確認している）。
+
+両方あるときは登録を優先する。どちらも無いテーブルでルールを使うと、登録のしかたを書いた例外を投げる。
 
 | メソッド | 検査内容 |
 |---|---|
@@ -136,11 +154,59 @@ v.IncreasingInGroup(x => x.CharacterId, x => x.Level, x => x.RequiredExp);      
 
 どちらも起動時、検証の前に 1 回だけ設定する。
 
-### メッセージの言語
+### メッセージ
+
+内蔵の言語を選ぶ：
 
 ```csharp
 ValidationMessages.Language = MessageLanguage.Japanese;   // 既定は English
 ```
+
+プロジェクトの規約に合わせて差し替える。メッセージごとに `MessageId` と名前付きの値がある。
+
+```csharp
+// 1 つずつテンプレートで。{{ と }} は波かっこそのもの
+ValidationMessages.SetTemplate(MessageId.MinMax, "[{column}] は {min}〜{max} で入力してください (現在値: {value})");
+ValidationMessages.SetTemplate(MessageId.ReferenceMissing, "{table} に ID {key} が存在しません ({column})");
+
+// まとめて（ファイルから読み込むなど）
+ValidationMessages.SetTemplates(myTemplates);
+
+// すべて自分で組み立てる。null を返すとテンプレートか内蔵のメッセージを使う
+ValidationMessages.Formatter = (id, args) => $"E{(int)id:000}: {args["column"]}";
+```
+
+- `SetTemplate` は、そのメッセージに無い名前をテンプレートが使うと例外を投げる。書き間違いは起動時に分かる。
+- 使える名前は `ValidationMessages.PlaceholdersOf(id)` で取れる。`MessageId` の各メンバーのドキュメントコメントにも書いてある。
+- `MessageId` の数値は今後も変えないので、エラーコードとして使える。
+- `{value}` は行の値。日時は `yyyy/MM/dd HH:mm:ss`、数値はカルチャに依存しない書式で入る。
+
+| MessageId | 使える名前 |
+|---|---|
+| `Empty` | column |
+| `Positive`, `NonNegative`, `PerMyriad`, `Finite`, `PositiveFinite`, `BoolText` | column, value |
+| `MinMax` | column, min, max, value |
+| `MultipleOf` | column, divisor, value |
+| `EnumUndefined` | column, enum, value |
+| `MaxLength` | column, max, length, value |
+| `DateTimeFormat` | column, format, value |
+| `Url` | column, schemes, value |
+| `InvalidTags` | column, problem, value（problem は下の 4 つのどれか） |
+| `TagNotAllowed`, `TagNotOpened` | tag |
+| `TagMismatch` | open, close |
+| `TagNotClosed` | tags |
+| `RichTextTag` | column, tag, value |
+| `ReferenceMissing` | column, key, table |
+| `PeriodInvalid` | period, start, end |
+| `NoEndTime` | end, openEnds |
+| `PeriodNotWithin` | period, table, key, referencePeriod |
+| `StartNotBeforeEnd` | start, table, key, referencePeriod |
+| `Overlap` / `OverlapInGroup` | period, other / group, groupKey, period, other |
+| `Duplicate` | column, key |
+| `SequenceBroken` / `SequenceBrokenInGroup` | sequence, start, missing, below / これに group, groupKey |
+| `SumMismatch` | group, groupKey, column, expected, sum |
+| `StartValueMismatch` | group, groupKey, sequence, first, column, expected, value |
+| `NotIncreasing` | group, groupKey, column, sequence, previousSequence, previous, currentSequence, current |
 
 ### 期間の解釈（`PeriodPolicy`）
 
@@ -206,12 +272,13 @@ dotnet run -c Release --project benchmarks/MstValidation.Benchmarks -- --filter 
 - **`IsDateTimeFormat` と `IsBoolText` は string の列向け。** `DateTime` や `bool` の列は、IValidator に届く前に変換が済んでいる。
 - **`TmpRichText` は TextMeshPro より厳しい。** TextMeshPro は `<b>` を閉じなくても表示できるが、このルールは閉じ忘れとしてエラーにする。
 - 現在の行は、`IValidator.Validate` に行を捕まえる述語を渡して取り出している（`IValidator` に公開された API が無いため）。
-  MasterMemory 4.0.0 で確認済み。MasterMemory を上げたらテストを回すこと。
+  MasterMemory 3.0.1、3.0.4、4.0.0 で確認済み。MasterMemory を上げたらテストを回すこと。
 
 ## ビルドとテスト
 
 ```bash
-dotnet test                                     # 単体テスト
+dotnet test                                     # 単体テスト（MasterMemory 4.0.0）
+dotnet test -p:MasterMemoryVersion=3.0.4        # 別の MasterMemory でテスト
 dotnet pack src/MstValidation -c Release        # artifacts/MstValidation.<version>.nupkg を作る
 ```
 

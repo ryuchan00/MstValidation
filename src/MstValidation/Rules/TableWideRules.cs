@@ -110,7 +110,7 @@ public static class TableWideRules
 
     /// <summary>No two periods overlap in the table. The error is reported on the row that starts later.</summary>
     public static void PeriodNotOverlapping<T>(this IValidator<T> v, PeriodPolicy? policy = null)
-        where T : class, IHasPeriod
+        where T : class
     {
         var p = policy ?? PeriodPolicy.Default;
         var table = TableCache.TableOf(v);
@@ -127,7 +127,7 @@ public static class TableWideRules
     /// <example>v.PeriodNotOverlappingInGroup(x =&gt; x.SlotId);</example>
     public static void PeriodNotOverlappingInGroup<T, TGroup>(this IValidator<T> v, Func<T, TGroup> group, PeriodPolicy? policy = null,
         [CallerArgumentExpression(nameof(group))] string groupExpr = "")
-        where T : class, IHasPeriod
+        where T : class
         where TGroup : notnull
     {
         var p = policy ?? PeriodPolicy.Default;
@@ -139,18 +139,23 @@ public static class TableWideRules
     }
 
     static Dictionary<T, string> ComputeOverlaps<T, TGroup>(IReadOnlyList<T> table, Func<T, TGroup> group, string? groupName, PeriodPolicy p)
-        where T : class, IHasPeriod
+        where T : class
     {
         var result = new Dictionary<T, string>(ReferenceComparer<T>.Instance);
         foreach (var g in table.GroupBy(group))
         {
             // Sorted by start, comparing each period with the one that ends latest so far finds overlaps in O(n log n).
-            T? latest = null;
-            foreach (var row in g.OrderBy(x => x.Period.Start))
+            var hasLatest = false;
+            TimeRange latest = default;
+            foreach (var (row, period) in g.Select(x => (Row: x, Period: PeriodOf<T>.Get(x))).OrderBy(x => x.Period.Start))
             {
-                if (latest is not null && p.Overlaps(latest.Period, row.Period))
-                    result[row] = Msg.Overlap(groupName, g.Key, p.Format(row.Period), p.Format(latest.Period));
-                if (latest is null || p.EffectiveEnd(row.Period.End) > p.EffectiveEnd(latest.Period.End)) latest = row;
+                if (hasLatest && p.Overlaps(latest, period))
+                    result[row] = Msg.Overlap(groupName, g.Key, p.Format(period), p.Format(latest));
+                if (!hasLatest || p.EffectiveEnd(period.End) > p.EffectiveEnd(latest.End))
+                {
+                    latest = period;
+                    hasLatest = true;
+                }
             }
         }
         return result;

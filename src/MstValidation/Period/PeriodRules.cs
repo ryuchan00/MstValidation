@@ -6,18 +6,18 @@ using MstValidation.Internal;
 namespace MstValidation;
 
 /// <summary>
-/// Period rules. Each table defines its period columns once, through IHasPeriod.
+/// Period rules. Each table defines its period columns once: with PeriodColumns.Register (no change to the table)
+/// or by implementing IHasPeriod.
 /// The interpretation (half-open or not, how open-ended is written) is PeriodPolicy.Default; pass policy to override it.
 /// </summary>
 public static class PeriodRules
 {
     /// <summary>start &lt; end (open-ended is fine).</summary>
     public static void Period<T>(this IValidator<T> v, PeriodPolicy? policy = null)
-        where T : IHasPeriod
     {
         var p = policy ?? PeriodPolicy.Default;
-        var period = RowAccess.Current(v).Period;
-        if (!p.IsValid(period)) v.Fail(Msg.PeriodInvalid(p.Format(period)));
+        var period = PeriodOf<T>.Get(RowAccess.Current(v));
+        if (!p.IsValid(period)) v.Fail(Msg.PeriodInvalid(p.Format(period), period.Start, period.End));
     }
 
     /// <summary>
@@ -26,10 +26,9 @@ public static class PeriodRules
     /// Example: open-ended was agreed to be 2099/12/31 23:59:59, but 2099/12/31 00:00 or 9999/12/31 slipped in.
     /// </summary>
     public static void NoEndTime<T>(this IValidator<T> v, PeriodPolicy? policy = null)
-        where T : IHasPeriod
     {
         var p = policy ?? PeriodPolicy.Default;
-        var end = RowAccess.Current(v).Period.End;
+        var end = PeriodOf<T>.Get(RowAccess.Current(v)).End;
         if (!p.IsOpenEnd(end) && end!.Value >= p.SuspiciousAfter) v.Fail(Msg.NoEndTime(end.Value, p.OpenEndValues));
     }
 
@@ -41,16 +40,16 @@ public static class PeriodRules
     public static void PeriodWithinReference<T, TRef, TKey>(this IValidator<T> v, Func<T, TKey> foreignKey, Func<TRef, TKey> referenceKey,
         PeriodPolicy? policy = null,
         [CallerArgumentExpression(nameof(referenceKey))] string referenceKeyExpr = "")
-        where T : IHasPeriod
-        where TRef : IHasPeriod
         where TKey : notnull
     {
         var p = policy ?? PeriodPolicy.Default;
         var row = RowAccess.Current(v);
         if (!ReferenceRules.TryGetReference(v, row, foreignKey, referenceKey, referenceKeyExpr, out var key, out var parent)) return;
 
-        if (!p.Contains(parent.Period, row.Period))
-            v.Fail(Msg.PeriodNotWithin(p.Format(row.Period), typeof(TRef).Name, key, p.Format(parent.Period)));
+        var period = PeriodOf<T>.Get(row);
+        var parentPeriod = PeriodOf<TRef>.Get(parent);
+        if (!p.Contains(parentPeriod, period))
+            v.Fail(Msg.PeriodNotWithin(p.Format(period), typeof(TRef).Name, key, p.Format(parentPeriod)));
     }
 
     /// <summary>
@@ -61,15 +60,15 @@ public static class PeriodRules
     public static void StartBeforeReferenceEnd<T, TRef, TKey>(this IValidator<T> v, Func<T, TKey> foreignKey, Func<TRef, TKey> referenceKey,
         PeriodPolicy? policy = null,
         [CallerArgumentExpression(nameof(referenceKey))] string referenceKeyExpr = "")
-        where T : IHasPeriod
-        where TRef : IHasPeriod
         where TKey : notnull
     {
         var p = policy ?? PeriodPolicy.Default;
         var row = RowAccess.Current(v);
         if (!ReferenceRules.TryGetReference(v, row, foreignKey, referenceKey, referenceKeyExpr, out var key, out var parent)) return;
 
-        if (!p.StartsBeforeEnd(row.Period.Start, parent.Period))
-            v.Fail(Msg.StartNotBeforeEnd(row.Period.Start, typeof(TRef).Name, key, p.Format(parent.Period)));
+        var start = PeriodOf<T>.Get(row).Start;
+        var parentPeriod = PeriodOf<TRef>.Get(parent);
+        if (!p.StartsBeforeEnd(start, parentPeriod))
+            v.Fail(Msg.StartNotBeforeEnd(start, typeof(TRef).Name, key, p.Format(parentPeriod)));
     }
 }

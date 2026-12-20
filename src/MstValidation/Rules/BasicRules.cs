@@ -116,7 +116,7 @@ public static class BasicRules
         // If the UTF-16 length is within max, the character count is too, so skip counting.
         if (value is null || value.Length <= max) return;
         var length = new StringInfo(value).LengthInTextElements;
-        if (length > max) v.Fail(Msg.MaxLength(RowAccess.Name(name, selectorExpr), max, length));
+        if (length > max) v.Fail(Msg.MaxLength(RowAccess.Name(name, selectorExpr), max, length, value));
     }
 
     /// <summary>

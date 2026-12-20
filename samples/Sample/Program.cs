@@ -14,6 +14,9 @@ PeriodPolicy.Default = new PeriodPolicy
     OpenEndValues = new[] { DateTime.MaxValue },   // null and MaxValue mean open-ended
 };
 
+// Period columns of tables that do not implement IHasPeriod (e.g. generated tables).
+PeriodColumns.Register<MstEvent>(x => x.StartAt, x => x.EndAt);
+
 if (args.Contains("ja")) ValidationMessages.Language = MessageLanguage.Japanese;
 if (args.Contains("perf")) { Perf(); return; }
 

@@ -50,8 +50,9 @@ public static class TextTagRules
         var allowedSet = allowed is null ? null : SetCache.Of(allowed);
         var selfSet = SetCache.Of(selfClosing ?? NoTags);
 
-        var problem = FindProblem(selector(RowAccess.Current(v)), allowedSet, selfSet);
-        if (problem is not null) v.Fail(Msg.InvalidTags(RowAccess.Name(name, selectorExpr), problem));
+        var text = selector(RowAccess.Current(v));
+        var problem = FindProblem(text, allowedSet, selfSet);
+        if (problem is not null) v.Fail(Msg.InvalidTags(RowAccess.Name(name, selectorExpr), problem, text));
     }
 
     /// <summary>
@@ -77,7 +78,7 @@ public static class TextTagRules
             var tag = m.Groups[2].Value;
             if (tag.StartsWith("#") || TmpTagSet.Contains(tag))
             {
-                v.Fail(Msg.RichTextTag(RowAccess.Name(name, selectorExpr), m.Value));
+                v.Fail(Msg.RichTextTag(RowAccess.Name(name, selectorExpr), m.Value, text));
                 return;
             }
         }

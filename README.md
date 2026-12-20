@@ -6,8 +6,11 @@ Reusable validation rules for [MasterMemory](https://github.com/Cysharp/MasterMe
 It depends only on MasterMemory. Each check you used to write by hand with `v.Validate(...)` becomes one extension method call.
 
 ```csharp
+// once at startup: which columns hold the period (the table type is not changed)
+PeriodColumns.Register<MstGacha>(x => x.StartAt, x => x.EndAt);
+
 [MemoryTable("mst_gacha"), MessagePackObject(true)]
-public record MstGacha : IValidatable<MstGacha>, IHasPeriod
+public record MstGacha : IValidatable<MstGacha>
 {
     [PrimaryKey] public int Id { get; set; }
     public int EventId { get; set; }
@@ -15,8 +18,6 @@ public record MstGacha : IValidatable<MstGacha>, IHasPeriod
     public string Description { get; set; } = "";
     public DateTime StartAt { get; set; }
     public DateTime EndAt { get; set; }
-
-    TimeRange IHasPeriod.Period => new(StartAt, EndAt);   // the only place the period is defined
 
     void IValidatable<MstGacha>.Validate(IValidator<MstGacha> v)
     {
@@ -48,7 +49,8 @@ MstCharacterLevel - CharacterId=1: Level is not a continuous sequence from 1 (mi
   `Reference` is far faster than MasterMemory's `Exists` on large tables (see [Performance](#performance)).
 - **Table-wide rules that just work**: write as many as you like; they do not use `CallOnce()`, and errors land on the right row.
 - **Column names from your lambdas**: `v.MinMax(x => x.Hp, 1, 99999)` reports `Hp must be in 1..99999 (value: 0)`.
-- **English or Japanese messages.**
+- **Messages your way**: English or Japanese built in, or replace any message with your own template or formatter.
+- **MasterMemory 3.x and 4.x.**
 
 ## Install
 
@@ -60,7 +62,7 @@ Your project must reference MasterMemory itself (the source generator runs in yo
 
 ### Requirements
 
-- MasterMemory 4.0.0
+- MasterMemory 3.0.1 or later (3.x and 4.x; tested with 3.0.1, 3.0.4 and 4.0.0). 3.0.0 cannot be restored from nuget.org.
 - netstandard2.1 (.NET 6 or later, Unity 2022.3 or later)
 - Column names are taken from lambdas with C# 10's `CallerArgumentExpression`.
   If the rules are compiled by Unity (C# 9), pass the column name with `name:`; otherwise messages show "(name not specified)".
@@ -101,7 +103,23 @@ Your project must reference MasterMemory itself (the source generator runs in yo
 | `Reference(x => x.FkId, (TRef r) => r.Id, optional:)` | the referenced row exists. With `optional: true`, 0, null and "" mean "no reference" |
 | `GetReferenceIndex((TRef r) => r.Id)` | the "key → row" index of a referenced table, for your own rules |
 
-### Periods (the table implements `IHasPeriod`)
+### Periods
+
+The period rules need to know which columns hold a table's start and end. Tell them once, in one of two ways:
+
+- **`PeriodColumns.Register` (no change to the table)**: for tables written by a generator.
+  ```csharp
+  // once at startup, before validation
+  PeriodColumns.Register<MstEvent>(x => x.StartTime, x => x.EndTime);   // EndTime: DateTime or DateTime? (null = open-ended)
+  ```
+- **Implement `IHasPeriod`** in the table, explicitly:
+  ```csharp
+  TimeRange IHasPeriod.Period => new(StartAt, EndAt);
+  ```
+  An explicit interface implementation is not public, so MessagePack does not serialize it,
+  with either `[MessagePackObject(true)]` or `[MessagePackObject]` + `[Key]` (covered by tests).
+
+A registration takes precedence over `IHasPeriod`. A rule on a table with neither throws an exception that says how to register.
 
 | Method | Checks |
 |---|---|
@@ -136,11 +154,59 @@ v.IncreasingInGroup(x => x.CharacterId, x => x.Level, x => x.RequiredExp);      
 
 Set these once at startup, before validation.
 
-### Message language
+### Messages
+
+Pick the built-in language:
 
 ```csharp
 ValidationMessages.Language = MessageLanguage.Japanese;   // default: English
 ```
+
+Or replace messages to match your project's conventions. Each message has a `MessageId` and named values:
+
+```csharp
+// one message, as a template; {{ and }} are literal braces
+ValidationMessages.SetTemplate(MessageId.MinMax, "[{column}] must be {min} to {max} (current: {value})");
+ValidationMessages.SetTemplate(MessageId.ReferenceMissing, "{table} with id {key} not found ({column})");
+
+// or many at once, e.g. loaded from a file
+ValidationMessages.SetTemplates(myTemplates);
+
+// or full control; return null to fall back to the template or the built-in message
+ValidationMessages.Formatter = (id, args) => $"E{(int)id:000}: {args["column"]}";
+```
+
+- `SetTemplate` throws when the template uses a name the message does not offer, so typos are caught at startup.
+- `ValidationMessages.PlaceholdersOf(id)` lists the names; they are also in the doc comment of each `MessageId` member.
+- The `MessageId` numbers never change, so they can be used as error codes.
+- `{value}` is the row's value. Dates are written as `yyyy/MM/dd HH:mm:ss`, numbers in the invariant culture.
+
+| MessageId | Placeholders |
+|---|---|
+| `Empty` | column |
+| `Positive`, `NonNegative`, `PerMyriad`, `Finite`, `PositiveFinite`, `BoolText` | column, value |
+| `MinMax` | column, min, max, value |
+| `MultipleOf` | column, divisor, value |
+| `EnumUndefined` | column, enum, value |
+| `MaxLength` | column, max, length, value |
+| `DateTimeFormat` | column, format, value |
+| `Url` | column, schemes, value |
+| `InvalidTags` | column, problem, value (problem is one of the four below) |
+| `TagNotAllowed`, `TagNotOpened` | tag |
+| `TagMismatch` | open, close |
+| `TagNotClosed` | tags |
+| `RichTextTag` | column, tag, value |
+| `ReferenceMissing` | column, key, table |
+| `PeriodInvalid` | period, start, end |
+| `NoEndTime` | end, openEnds |
+| `PeriodNotWithin` | period, table, key, referencePeriod |
+| `StartNotBeforeEnd` | start, table, key, referencePeriod |
+| `Overlap` / `OverlapInGroup` | period, other / group, groupKey, period, other |
+| `Duplicate` | column, key |
+| `SequenceBroken` / `SequenceBrokenInGroup` | sequence, start, missing, below / with group, groupKey |
+| `SumMismatch` | group, groupKey, column, expected, sum |
+| `StartValueMismatch` | group, groupKey, sequence, first, column, expected, value |
+| `NotIncreasing` | group, groupKey, column, sequence, previousSequence, previous, currentSequence, current |
 
 ### Periods (`PeriodPolicy`)
 
@@ -206,12 +272,13 @@ dotnet run -c Release --project benchmarks/MstValidation.Benchmarks -- --filter 
 - **`IsDateTimeFormat` and `IsBoolText` are for string columns.** `DateTime` and `bool` columns are already converted before `IValidator` sees them.
 - **`TmpRichText` is stricter than TextMeshPro.** TextMeshPro renders an unclosed `<b>`; this rule reports it.
 - The current row is obtained by passing a capturing predicate to `IValidator.Validate`, because `IValidator` has no public API for it.
-  This is verified with MasterMemory 4.0.0; run the tests when you upgrade MasterMemory.
+  This is verified with MasterMemory 3.0.1, 3.0.4 and 4.0.0; run the tests when you upgrade MasterMemory.
 
 ## Build and test
 
 ```bash
-dotnet test                                     # unit tests
+dotnet test                                     # unit tests (MasterMemory 4.0.0)
+dotnet test -p:MasterMemoryVersion=3.0.4        # unit tests against another MasterMemory
 dotnet pack src/MstValidation -c Release        # writes artifacts/MstValidation.<version>.nupkg
 ```
 

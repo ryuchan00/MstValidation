@@ -6,18 +6,20 @@ namespace Sample;
 
 public enum Rarity { N = 1, R = 2, SR = 3, SSR = 4 }
 
-// Events (parent)
+// Events (parent). Written like a generated table: no IHasPeriod, the period columns are registered in Program.cs.
 [MemoryTable("mst_event"), MessagePackObject(true)]
-public record MstEvent : IValidatable<MstEvent>, IHasPeriod
+public partial record MstEvent
 {
     [PrimaryKey] public int Id { get; set; }
     public string Name { get; set; } = "";
     public DateTime StartAt { get; set; }
     public DateTime? EndAt { get; set; }                 // null = open-ended
     public string BannerUrl { get; set; } = "";
+}
 
-    TimeRange IHasPeriod.Period => new(StartAt, EndAt);  // the only place the period is defined
-
+// The hand-written half of MstEvent: only the validation.
+public partial record MstEvent : IValidatable<MstEvent>
+{
     void IValidatable<MstEvent>.Validate(IValidator<MstEvent> v)
     {
         v.NotEmpty(x => x.Name);

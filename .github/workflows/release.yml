@@ -28,7 +28,10 @@ jobs:
             { echo "::error::tag $GITHUB_REF_NAME does not match <Version>$version</Version>"; exit 1; }
       - name: Test
         # Tests take seconds. If the test host ever hangs, fail with a dump instead of waiting until the job times out.
-        run: dotnet test --configuration Release --blame-hang-timeout 5m
+        run: |
+          for version in 3.0.1 3.0.4 4.0.0; do
+            dotnet test --configuration Release --blame-hang-timeout 5m -p:MasterMemoryVersion=$version
+          done
       - name: Pack
         run: dotnet pack src/MstValidation --configuration Release --output artifacts -p:Version=${GITHUB_REF_NAME#v}
       - name: NuGet login (Trusted Publishing)
