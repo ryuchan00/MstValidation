@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   publish:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,7 +27,8 @@ jobs:
           [ "v$version" = "$GITHUB_REF_NAME" ] ||
             { echo "::error::tag $GITHUB_REF_NAME does not match <Version>$version</Version>"; exit 1; }
       - name: Test
-        run: dotnet test --configuration Release
+        # Tests take seconds. If the test host ever hangs, fail with a dump instead of waiting until the job times out.
+        run: dotnet test --configuration Release --blame-hang-timeout 5m
       - name: Pack
         run: dotnet pack src/MstValidation --configuration Release --output artifacts -p:Version=${GITHUB_REF_NAME#v}
       - name: NuGet login (Trusted Publishing)

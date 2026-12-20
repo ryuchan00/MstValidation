@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    timeout-minutes: 20
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -21,6 +22,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Test
-        run: dotnet test --configuration Release
+        # Tests take seconds. If the test host ever hangs, fail with a dump instead of waiting until the job times out.
+        run: dotnet test --configuration Release --blame-hang-timeout 5m
       - name: Pack
         run: dotnet pack src/MstValidation --configuration Release --output artifacts
